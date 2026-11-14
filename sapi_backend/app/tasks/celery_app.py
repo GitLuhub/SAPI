@@ -10,6 +10,7 @@ celery_app = Celery(
     include=[
         'app.tasks.document_processing_tasks',
         'app.tasks.notification_tasks',
+        'app.tasks.maintenance_tasks',
     ]
 )
 
@@ -25,6 +26,21 @@ celery_app.conf.update(
     task_routes={
         'app.tasks.document_processing_tasks.*': {'queue': 'ai_processing'},
         'app.tasks.notification_tasks.*': {'queue': 'notifications'},
+        'app.tasks.maintenance_tasks.*': {'queue': 'default'},
     },
     task_default_queue='default',
 )
+
+# ─── Programación periódica (Celery Beat) ─────────────────────────────────────
+celery_app.conf.beat_schedule = {
+    # Cada 30 minutos: marcar como ERROR documentos atascados en PROCESSING
+    "reconcile-stuck-documents-every-30-min": {
+        "task": "app.tasks.maintenance_tasks.reconcile_stuck_documents_task",
+        "schedule": 30 * 60,  # segundos
+    },
+    # Cada 24 horas: eliminar archivos huérfanos en uploads/
+    "cleanup-orphan-files-every-24h": {
+        "task": "app.tasks.maintenance_tasks.cleanup_orphan_temp_files_task",
+        "schedule": 24 * 60 * 60,  # segundos
+    },
+}

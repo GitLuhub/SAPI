@@ -10,17 +10,24 @@ import {
   CheckCircle,
   AlertCircle,
   RefreshCw,
+  Keyboard,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import PdfViewer from '@/components/ui/PdfViewer';
+
+// ─── Umbral de confianza baja que activa la navegación por teclado ─────────────
+const LOW_CONFIDENCE_THRESHOLD = 0.7;
 
 export default function DocumentDetailPage() {
   const { documentId } = useParams<{ documentId: string }>();
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
-  
+
   const [editedFields, setEditedFields] = useState<Record<string, string>>({});
+
+  // Refs para enfocar campos de baja confianza con Alt+N / Alt+P
+  const fieldRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const { data: document, isLoading, error } = useQuery({
     queryKey: ['document', documentId],
@@ -45,13 +52,15 @@ export default function DocumentDetailPage() {
     setEditedFields((prev) => ({ ...prev, [fieldName]: value }));
   };
 
-  const handleSave = () => {
+  const handleSave = useCallback(() => {
     const updates = Object.entries(editedFields).map(([field_name, new_value]) => ({
       field_name,
       new_value,
     }));
-    updateMutation.mutate(updates);
-  };
+    if (updates.length > 0) {
+      updateMutation.mutate(updates);
+    }
+  }, [editedFields, updateMutation]);
 
   const reprocessMutation = useMutation({
     mutationFn: () => documentsApi.reprocessDocument(documentId!),
@@ -69,6 +78,98 @@ export default function DocumentDetailPage() {
       documentsApi.downloadDocument(document.id, document.original_filename);
     }
   };
+
+  // ─── Navegación a campos de baja confianza ──────────────────────────────────
+
+  /** Devuelve los field_name de campos con confianza baja, en orden de aparición. */
+  const getLowConfidenceFieldNames = useCallback((): string[] => {
+    if (!document?.extracted_fields) return [];
+    return document.extracted_fields
+      .filter((f) => {
+        const v = parseFloat(f.ai_confidence ?? '1');
+        return !isNaN(v) && v < LOW_CONFIDENCE_THRESHOLD;
+      })
+      .map((f) => f.field_name);
+  }, [document]);
+
+  /**
+   * Mueve el foco al campo dudoso siguiente (+1) o anterior (-1)
+   * relativo al campo actualmente enfocado.
+   */
+  const focusAdjacentLowConfidenceField = useCallback(
+    (direction: 1 | -1) => {
+      const lowFields = getLowConfidenceFieldNames();
+      if (lowFields.length === 0) {
+        toast('No hay campos con baja confianza', { icon: '✅' });
+        return;
+      }
+
+      const activeFieldName = Object.entries(fieldRefs.current).find(
+        ([, ref]) => ref === window.document.activeElement
+      )?.[0];
+
+      const currentIndex = activeFieldName ? lowFields.indexOf(activeFieldName) : -1;
+      const nextIndex =
+        direction === 1
+          ? (currentIndex + 1) % lowFields.length
+          : (currentIndex - 1 + lowFields.length) % lowFields.length;
+
+      const nextFieldName = lowFields[nextIndex];
+      fieldRefs.current[nextFieldName]?.focus();
+    },
+    [getLowConfidenceFieldNames]
+  );
+
+  // ─── Listener global de teclado ─────────────────────────────────────────────
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+
+      // Ctrl+Enter / Cmd+Enter → Guardar
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        handleSave();
+        return;
+      }
+
+      // Alt+N o Alt+J → Siguiente campo dudoso
+      if (e.altKey && (e.key === 'n' || e.key === 'N' || e.key === 'j' || e.key === 'J')) {
+        e.preventDefault();
+        focusAdjacentLowConfidenceField(1);
+        return;
+      }
+
+      // Alt+P o Alt+K → Campo dudoso anterior
+      if (e.altKey && (e.key === 'p' || e.key === 'P' || e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        focusAdjacentLowConfidenceField(-1);
+        return;
+      }
+
+      // Escape → Descartar edición y desenfocar campo activo
+      if (e.key === 'Escape' && target instanceof HTMLInputElement) {
+        e.preventDefault();
+        // Revertir el campo al valor original antes de editar
+        const fieldName = Object.entries(fieldRefs.current).find(
+          ([, ref]) => ref === target
+        )?.[0];
+        if (fieldName) {
+          setEditedFields((prev) => {
+            const next = { ...prev };
+            delete next[fieldName];
+            return next;
+          });
+        }
+        target.blur();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleSave, focusAdjacentLowConfidenceField]);
+
+  // ─── Renderizado ─────────────────────────────────────────────────────────────
 
   if (isLoading) {
     return (
@@ -100,6 +201,12 @@ export default function DocumentDetailPage() {
     return 'text-danger';
   };
 
+  const hasLowConfidenceFields =
+    document.extracted_fields.some((f) => {
+      const v = parseFloat(f.ai_confidence ?? '1');
+      return !isNaN(v) && v < LOW_CONFIDENCE_THRESHOLD;
+    });
+
   return (
     <div className="min-h-screen bg-secondary-50">
       <header className="bg-white shadow-sm border-b border-secondary-200">
@@ -130,7 +237,7 @@ export default function DocumentDetailPage() {
           </div>
 
           <div className="bg-white rounded-xl shadow-sm p-6">
-            <div className="flex justify-between items-center mb-6">
+            <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-semibold text-secondary-900">
                 Datos Extraídos
               </h2>
@@ -139,6 +246,47 @@ export default function DocumentDetailPage() {
                   {document.document_type.name}
                 </span>
               )}
+            </div>
+
+            {/* ── Leyenda de atajos de teclado ── */}
+            <div
+              role="note"
+              aria-label="Atajos de teclado disponibles"
+              data-testid="keyboard-shortcuts-legend"
+              className="mb-4 p-3 bg-secondary-50 border border-secondary-200 rounded-lg text-xs text-secondary-600 flex flex-wrap gap-x-4 gap-y-1 items-center"
+            >
+              <span className="flex items-center gap-1 font-medium text-secondary-700">
+                <Keyboard className="w-3 h-3" aria-hidden="true" />
+                Atajos:
+              </span>
+              <span>
+                <kbd className="px-1 py-0.5 bg-white border border-secondary-300 rounded text-xs">
+                  Ctrl+Enter
+                </kbd>{' '}
+                Guardar
+              </span>
+              {hasLowConfidenceFields && (
+                <>
+                  <span>
+                    <kbd className="px-1 py-0.5 bg-white border border-secondary-300 rounded text-xs">
+                      Alt+N
+                    </kbd>{' '}
+                    Siguiente alerta
+                  </span>
+                  <span>
+                    <kbd className="px-1 py-0.5 bg-white border border-secondary-300 rounded text-xs">
+                      Alt+P
+                    </kbd>{' '}
+                    Alerta anterior
+                  </span>
+                </>
+              )}
+              <span>
+                <kbd className="px-1 py-0.5 bg-white border border-secondary-300 rounded text-xs">
+                  Esc
+                </kbd>{' '}
+                Descartar campo
+              </span>
             </div>
 
             {document.classification_confidence && (
@@ -176,12 +324,27 @@ export default function DocumentDetailPage() {
               {document.extracted_fields.map((field) => {
                 const confidence = field.ai_confidence;
                 const hasChanges = editedFields[field.field_name] !== undefined;
-                
+                const isLowConfidence =
+                  confidence !== undefined &&
+                  parseFloat(confidence) < LOW_CONFIDENCE_THRESHOLD;
+
                 return (
                   <div key={field.field_name} className="p-3 bg-secondary-50 rounded-lg">
                     <div className="flex justify-between items-start mb-1">
-                      <label className="text-sm font-medium text-secondary-700">
+                      <label
+                        htmlFor={`field-${field.field_name}`}
+                        className="text-sm font-medium text-secondary-700"
+                      >
                         {field.field_label || field.field_name}
+                        {isLowConfidence && (
+                          <span
+                            aria-label="Confianza baja — requiere revisión"
+                            title="Confianza baja — requiere revisión"
+                            className="ml-1 text-danger"
+                          >
+                            ⚠
+                          </span>
+                        )}
                       </label>
                       {confidence && (
                         <span className={`text-xs ${getConfidenceColor(confidence)}`}>
@@ -190,9 +353,13 @@ export default function DocumentDetailPage() {
                       )}
                     </div>
                     <input
+                      id={`field-${field.field_name}`}
+                      ref={(el) => { fieldRefs.current[field.field_name] = el; }}
                       type="text"
                       value={hasChanges ? editedFields[field.field_name] : field.final_value}
                       onChange={(e) => handleFieldChange(field.field_name, e.target.value)}
+                      aria-label={field.field_label || field.field_name}
+                      aria-invalid={isLowConfidence}
                       className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 ${
                         field.is_corrected ? 'border-success bg-success/5' : ''
                       } ${hasChanges ? 'border-warning bg-warning/5' : 'border-secondary-300'}`}
@@ -219,6 +386,7 @@ export default function DocumentDetailPage() {
               <button
                 onClick={handleSave}
                 disabled={Object.keys(editedFields).length === 0 || updateMutation.isPending}
+                aria-label="Guardar cambios (Ctrl+Enter)"
                 className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {updateMutation.isPending ? (

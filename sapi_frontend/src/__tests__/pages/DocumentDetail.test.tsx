@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import DocumentDetailPage from '@/pages/DocumentDetail';
@@ -13,6 +14,7 @@ vi.mock('@/api', () => ({
     getDocumentData: vi.fn(),
     updateDocumentData: vi.fn(),
     downloadDocument: vi.fn(),
+    reprocessDocument: vi.fn(),
   },
 }));
 
@@ -71,6 +73,34 @@ const MOCK_DOC = {
   ],
 };
 
+/** Documento con un campo de baja confianza para tests de navegación por teclado. */
+const MOCK_DOC_LOW_CONFIDENCE = {
+  ...MOCK_DOC,
+  extracted_fields: [
+    {
+      field_name: 'numero_factura',
+      field_label: 'Número de Factura',
+      final_value: 'F-001',
+      ai_confidence: '0.98',
+      is_corrected: false,
+    },
+    {
+      field_name: 'nif_proveedor',
+      field_label: 'NIF Proveedor',
+      final_value: '12345678Z',
+      ai_confidence: '0.55',  // < 0.70 → baja confianza
+      is_corrected: false,
+    },
+    {
+      field_name: 'importe_total',
+      field_label: 'Importe Total',
+      final_value: '1500.00',
+      ai_confidence: '0.60',  // < 0.70 → baja confianza
+      is_corrected: false,
+    },
+  ],
+};
+
 // ---------------------------------------------------------------------------
 // Helper
 // ---------------------------------------------------------------------------
@@ -89,7 +119,7 @@ function renderDetail() {
 }
 
 // ---------------------------------------------------------------------------
-// Tests
+// Tests — Funcionalidad base (conservados de la versión anterior)
 // ---------------------------------------------------------------------------
 
 describe('DocumentDetailPage', () => {
@@ -229,5 +259,165 @@ describe('DocumentDetailPage', () => {
     renderDetail();
     await waitFor(() => expect(screen.getByTestId('pdf-viewer')).toBeInTheDocument());
     expect(screen.getByTestId('pdf-viewer')).toHaveTextContent('doc-123');
+  });
+
+  // ---------------------------------------------------------------------------
+  // Tests — Leyenda de atajos de teclado (A11y)
+  // ---------------------------------------------------------------------------
+
+  describe('Leyenda de atajos de teclado', () => {
+    it('muestra la leyenda de atajos cuando el documento está cargado', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(MOCK_DOC as any);
+      renderDetail();
+      await waitFor(() =>
+        expect(screen.getByTestId('keyboard-shortcuts-legend')).toBeInTheDocument()
+      );
+    });
+
+    it('incluye el atajo Ctrl+Enter en la leyenda', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(MOCK_DOC as any);
+      renderDetail();
+      await waitFor(() => screen.getByTestId('keyboard-shortcuts-legend'));
+      const legend = screen.getByTestId('keyboard-shortcuts-legend');
+      expect(legend).toHaveTextContent('Ctrl+Enter');
+      expect(legend).toHaveTextContent('Guardar');
+    });
+
+    it('muestra atajos Alt+N/Alt+P solo cuando hay campos con baja confianza', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(
+        MOCK_DOC_LOW_CONFIDENCE as any
+      );
+      renderDetail();
+      await waitFor(() => screen.getByTestId('keyboard-shortcuts-legend'));
+      const legend = screen.getByTestId('keyboard-shortcuts-legend');
+      expect(legend).toHaveTextContent('Alt+N');
+      expect(legend).toHaveTextContent('Alt+P');
+    });
+
+    it('NO muestra Alt+N/Alt+P cuando todos los campos tienen confianza alta', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(MOCK_DOC as any);
+      renderDetail();
+      await waitFor(() => screen.getByTestId('keyboard-shortcuts-legend'));
+      const legend = screen.getByTestId('keyboard-shortcuts-legend');
+      expect(legend).not.toHaveTextContent('Alt+N');
+    });
+
+    it('incluye el atajo Esc en la leyenda', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(MOCK_DOC as any);
+      renderDetail();
+      await waitFor(() => screen.getByTestId('keyboard-shortcuts-legend'));
+      expect(screen.getByTestId('keyboard-shortcuts-legend')).toHaveTextContent('Esc');
+    });
+
+    it('la leyenda tiene role=note para accesibilidad', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(MOCK_DOC as any);
+      renderDetail();
+      await waitFor(() => screen.getByRole('note'));
+      expect(screen.getByRole('note')).toBeInTheDocument();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Tests — Atajo Ctrl+Enter para guardar
+  // ---------------------------------------------------------------------------
+
+  describe('Atajo Ctrl+Enter — guardar', () => {
+    it('dispara la mutación de guardado al presionar Ctrl+Enter con cambios pendientes', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(MOCK_DOC as any);
+      vi.mocked(documentsApi.updateDocumentData).mockResolvedValue(undefined as any);
+      renderDetail();
+      await waitFor(() => screen.getByDisplayValue('F-001'));
+
+      // Editar un campo para tener cambios pendientes
+      fireEvent.change(screen.getByDisplayValue('F-001'), { target: { value: 'F-888' } });
+
+      // Disparar Ctrl+Enter
+      fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+
+      await waitFor(() =>
+        expect(documentsApi.updateDocumentData).toHaveBeenCalledWith('doc-123', [
+          { field_name: 'numero_factura', new_value: 'F-888' },
+        ])
+      );
+    });
+
+    it('no llama a updateDocumentData con Ctrl+Enter si no hay cambios', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(MOCK_DOC as any);
+      vi.mocked(documentsApi.updateDocumentData).mockResolvedValue(undefined as any);
+      renderDetail();
+      await waitFor(() => screen.getByDisplayValue('F-001'));
+
+      fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+
+      // No debe llamar a updateDocumentData
+      expect(documentsApi.updateDocumentData).not.toHaveBeenCalled();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Tests — Indicador visual de baja confianza en campos
+  // ---------------------------------------------------------------------------
+
+  describe('Indicadores de baja confianza', () => {
+    it('muestra el ícono ⚠ en campos con confianza < 0.70', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(
+        MOCK_DOC_LOW_CONFIDENCE as any
+      );
+      renderDetail();
+      await waitFor(() => screen.getByDisplayValue('12345678Z'));
+      // El campo nif_proveedor tiene 0.55 → debe tener indicador de alerta
+      expect(
+        screen.getByLabelText('Confianza baja — requiere revisión')
+      ).toBeInTheDocument();
+    });
+
+    it('NO muestra ⚠ en campos con confianza >= 0.70', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(MOCK_DOC as any);
+      renderDetail();
+      await waitFor(() => screen.getByDisplayValue('F-001'));
+      expect(
+        screen.queryByLabelText('Confianza baja — requiere revisión')
+      ).not.toBeInTheDocument();
+    });
+
+    it('los inputs de baja confianza tienen aria-invalid=true', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(
+        MOCK_DOC_LOW_CONFIDENCE as any
+      );
+      renderDetail();
+      await waitFor(() => screen.getByDisplayValue('12345678Z'));
+      const nifInput = screen.getByDisplayValue('12345678Z');
+      expect(nifInput).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('los inputs de alta confianza tienen aria-invalid=false', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(MOCK_DOC as any);
+      renderDetail();
+      await waitFor(() => screen.getByDisplayValue('F-001'));
+      const input = screen.getByDisplayValue('F-001');
+      expect(input).toHaveAttribute('aria-invalid', 'false');
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Tests — Atajo Escape para descartar edición
+  // ---------------------------------------------------------------------------
+
+  describe('Atajo Escape — descartar campo', () => {
+    it('descarta el valor editado de un campo al presionar Escape', async () => {
+      vi.mocked(documentsApi.getDocumentData).mockResolvedValue(MOCK_DOC as any);
+      renderDetail();
+      await waitFor(() => screen.getByDisplayValue('F-001'));
+
+      const input = screen.getByDisplayValue('F-001');
+      fireEvent.change(input, { target: { value: 'TEMP-VALUE' } });
+
+      // El campo debe mostrar el nuevo valor temporalmente
+      expect(screen.getByDisplayValue('TEMP-VALUE')).toBeInTheDocument();
+
+      // Escape debe revertirlo
+      fireEvent.keyDown(input, { key: 'Escape' });
+      await waitFor(() => expect(screen.getByDisplayValue('F-001')).toBeInTheDocument());
+    });
   });
 });
