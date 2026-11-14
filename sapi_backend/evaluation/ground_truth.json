@@ -1,0 +1,170 @@
+[
+  {
+    "id": "factura_001",
+    "document_type_expected": "Factura de Proveedor",
+    "raw_text": "FACTURA COMERCIAL\nNº Factura: FAC-2026-8831\nFecha Emisión: 2026-11-01\nFecha Vencimiento: 2026-12-01\nEmisor: Cloud Hosting Pro S.L.\nNIF/CIF: B-88392011\nDirección: Calle Alcalá 45, Madrid\nCliente: SAPI Technologies S.L.\nConcepto: Servidores dedicados y CDN\nBase Imponible: 1200.00 EUR\nIVA (21%): 252.00 EUR\nTotal Factura: 1452.00 EUR",
+    "expected_fields": {
+      "numero_factura": "FAC-2026-8831",
+      "fecha_emision": "2026-11-01",
+      "fecha_vencimiento": "2026-12-01",
+      "nombre_proveedor": "Cloud Hosting Pro S.L.",
+      "nif_cif_proveedor": "B-88392011",
+      "importe_total": "1452.00",
+      "importe_iva": "252.00"
+    }
+  },
+  {
+    "id": "factura_002",
+    "document_type_expected": "Factura de Proveedor",
+    "raw_text": "SUMINISTROS INTEGRALES S.A.\nCIF: A-28941029\nFactura Nº: INV-40192\nFecha: 15/10/2026\nVencimiento: 15/11/2026\nCliente: SAPI Tech\nDescripción: Material ergonómico y sillas de oficina\nSubtotal: 401.32 €\nIVA 21%: 84.28 €\nTOTAL A PAGAR: 485.60 €",
+    "expected_fields": {
+      "numero_factura": "INV-40192",
+      "fecha_emision": "2026-10-15",
+      "fecha_vencimiento": "2026-11-15",
+      "nombre_proveedor": "Suministros Integrales S.A.",
+      "nif_cif_proveedor": "A-28941029",
+      "importe_total": "485.60",
+      "importe_iva": "84.28"
+    }
+  },
+  {
+    "id": "factura_003",
+    "document_type_expected": "Factura de Proveedor",
+    "raw_text": "CYBERSHIELD DEFENSE S.L. - SEGURIDAD INFORMÁTICA\nNIF: B-99881122\nFactura: CS-2026-099\nFecha de Expedición: 28 de Octubre de 2026\nFecha de Pago: 28 de Noviembre de 2026\nServicio de Pentesting y Auditoría Cloud\nBase: 3.000,00 €\nCuota IVA 21%: 630,00 €\nImporte Total: 3.630,00 €",
+    "expected_fields": {
+      "numero_factura": "CS-2026-099",
+      "fecha_emision": "2026-10-28",
+      "fecha_vencimiento": "2026-11-28",
+      "nombre_proveedor": "CyberShield Defense S.L.",
+      "nif_cif_proveedor": "B-99881122",
+      "importe_total": "3630.00",
+      "importe_iva": "630.00"
+    }
+  },
+  {
+    "id": "factura_004",
+    "document_type_expected": "Factura de Proveedor",
+    "raw_text": "TELECOMUNICACIONES GLOBALES IBERIA SA\nNIF: A-08123456\nFACTURA SIMPLIFICADA / SERVICIOS FIBRA ÓPTICA\nNúmero: TEL-2026-5541\nFecha Emisión: 05/11/2026\nFecha Vto: 20/11/2026\nLíneas dedicadas 1Gbps simétrico\nBase: 500.00 EUR\nIVA 21%: 105.00 EUR\nTotal Factura: 605.00 EUR",
+    "expected_fields": {
+      "numero_factura": "TEL-2026-5541",
+      "fecha_emision": "2026-11-05",
+      "fecha_vencimiento": "2026-11-20",
+      "nombre_proveedor": "Telecomunicaciones Globales Iberia SA",
+      "nif_cif_proveedor": "A-08123456",
+      "importe_total": "605.00",
+      "importe_iva": "105.00"
+    }
+  },
+  {
+    "id": "factura_005",
+    "document_type_expected": "Factura de Proveedor",
+    "raw_text": "ASESORÍA FISCAL Y CONTABLE DEL NORTE S.L.\nNIF: B-48192837\nFactura Nº: AF-2026-110\nFecha: 2026-10-31\nVto: 2026-11-30\nServicios de gestión contable y nóminas mes Octubre\nImporte Neto: 850.00 €\nIVA 21%: 178.50 €\nTotal a liquidar: 1028.50 €",
+    "expected_fields": {
+      "numero_factura": "AF-2026-110",
+      "fecha_emision": "2026-10-31",
+      "fecha_vencimiento": "2026-11-30",
+      "nombre_proveedor": "Asesoría Fiscal y Contable del Norte S.L.",
+      "nif_cif_proveedor": "B-48192837",
+      "importe_total": "1028.50",
+      "importe_iva": "178.50"
+    }
+  },
+  {
+    "id": "factura_006",
+    "document_type_expected": "Factura de Proveedor",
+    "raw_text": "LOGÍSTICA RÁPIDA PENINSULAR S.L.\nNIF: B-28491024\nFactura: F-2026/041\nFecha: 10/11/2026\nFecha Vencimiento: 10/12/2026\nEnvíos urgentes documentación y hardware\nBase imponible: 720.00 €\nIVA 21%: 151.20 €\nTOTAL IMPORTE: 871.20 €",
+    "expected_fields": {
+      "numero_factura": "F-2026/041",
+      "fecha_emision": "2026-11-10",
+      "fecha_vencimiento": "2026-12-10",
+      "nombre_proveedor": "Logística Rápida Peninsular S.L.",
+      "nif_cif_proveedor": "B-28491024",
+      "importe_total": "871.20",
+      "importe_iva": "151.20"
+    }
+  },
+  {
+    "id": "factura_007",
+    "document_type_expected": "Factura de Proveedor",
+    "raw_text": "DATA CENTER MEDITERRÁNEO S.A.\nNIF: A-46102938\nFactura: DCM-9942\nFecha Emisión: 01/11/2026\nVencimiento: 01/12/2026\nAlquiler de Racks y suministro eléctrico redundante\nBase Imponible: 2100.00 €\nIVA (21%): 441.00 €\nTotal Facturado: 2541.00 €",
+    "expected_fields": {
+      "numero_factura": "DCM-9942",
+      "fecha_emision": "2026-11-01",
+      "fecha_vencimiento": "2026-12-01",
+      "nombre_proveedor": "Data Center Mediterráneo S.A.",
+      "nif_cif_proveedor": "A-46102938",
+      "importe_total": "2541.00",
+      "importe_iva": "441.00"
+    }
+  },
+  {
+    "id": "contrato_001",
+    "document_type_expected": "Contrato Simple",
+    "raw_text": "CONTRATO DE PRESTACIÓN DE SERVICIOS TECNOLÓGICOS SAAS\nEn Madrid, a 10 de Enero de 2026 (Fecha de Firma).\nREUNIDOS:\nDe una parte, SAPI Technologies S.L. y de otra parte, DataFlow Tech Corp.\nEXPONEN Y ACUERDAN:\n1. Objeto: Prestación de servicios de plataforma de procesamiento documental inteligente en la nube.\n2. Duración: Fecha de inicio el 01/02/2026 y fecha de finalización el 31/01/2027.\n3. Precio: 24000.00 EUR/año abonables trimestralmente.\n4. Cláusulas Clave: Garantía de disponibilidad SLA 99.9%, penalizaciones por caída, deber de secreto y confidencialidad estricta y anexo de tratamiento de datos personales conforme al RGPD.",
+    "expected_fields": {
+      "partes_involucradas": "SAPI Technologies S.L. y DataFlow Tech Corp",
+      "fecha_firma": "2026-01-10",
+      "fecha_inicio": "2026-02-01",
+      "fecha_fin": "2027-01-31",
+      "objeto_contrato": "Prestación de servicios de plataforma de procesamiento documental inteligente en la nube",
+      "valor_monetario": "24000.00 EUR/año",
+      "clausulas_clave": "SLA 99.9%, penalizaciones, confidencialidad y DPA RGPD"
+    }
+  },
+  {
+    "id": "contrato_002",
+    "document_type_expected": "Contrato Simple",
+    "raw_text": "CONTRATO DE ARRENDAMIENTO DE LOCAL U OFICINA COMERCIAL\nEn Madrid, a 1 de Marzo de 2026.\nINTERVIENEN:\nComo Arrendador: Inmobiliaria Castellana S.A.\nComo Arrendatario: SAPI Technologies S.L.\nCLÁUSULAS:\nPrimera.- Objeto: Arrendamiento de inmueble para uso de oficinas corporativas en Paseo de la Castellana 120, Madrid.\nSegunda.- Plazo: El contrato comenzará el 01/04/2026 y finalizará el 31/03/2028.\nTercera.- Renta: La renta mensual se fija en 4500.00 EUR/mes más IVA.\nCuarta.- Cláusulas Clave: Fianza legal equivalente a dos mensualidades de renta, contratación obligatoria de seguro contra incendios y preaviso mínimo de tres meses para resolución anticipada.",
+    "expected_fields": {
+      "partes_involucradas": "Inmobiliaria Castellana S.A. y SAPI Technologies S.L.",
+      "fecha_firma": "2026-03-01",
+      "fecha_inicio": "2026-04-01",
+      "fecha_fin": "2028-03-31",
+      "objeto_contrato": "Arrendamiento de inmueble para uso de oficinas corporativas en Paseo de la Castellana 120",
+      "valor_monetario": "4500.00 EUR/mes",
+      "clausulas_clave": "Fianza de 2 meses, seguro obligatorio y preaviso de 3 meses"
+    }
+  },
+  {
+    "id": "contrato_003",
+    "document_type_expected": "Contrato Simple",
+    "raw_text": "ACUERDO DE CONFIDENCIALIDAD Y NO DIVULGACIÓN (NDA)\nFecha de formalización: 15 de Febrero de 2026.\nPARTES:\nInnovación IA Capital Fondo SL y SAPI Technologies SL.\nESTIPULACIONES:\n1. Objeto del Acuerdo: Intercambio de información técnica, patentes y algoritmos confidenciales para potencial inversión.\n2. Vigencia: Inicio el 15/02/2026 hasta el 15/02/2029 (duración 3 años).\n3. Valor Económico: 0.00 EUR de coste directo (penalización por incumplimiento valorada en 100000.00 EUR).\n4. Cláusulas Relevantes: Obligación de custodia, prohibición de ingeniería inversa y sumisión a los Juzgados de Madrid.",
+    "expected_fields": {
+      "partes_involucradas": "Innovación IA Capital Fondo SL y SAPI Technologies SL",
+      "fecha_firma": "2026-02-15",
+      "fecha_inicio": "2026-02-15",
+      "fecha_fin": "2029-02-15",
+      "objeto_contrato": "Intercambio de información técnica, patentes y algoritmos confidenciales para potencial inversión",
+      "valor_monetario": "0.00 EUR (penalización 100000.00 EUR)",
+      "clausulas_clave": "Obligación de custodia, prohibición de ingeniería inversa y jurisdicción Madrid"
+    }
+  },
+  {
+    "id": "contrato_004",
+    "document_type_expected": "Contrato Simple",
+    "raw_text": "CONTRATO MERCANTIL DE MANTENIMIENTO Y SOPORTE DE SISTEMAS\nFecha: 2026-05-01 (Firma).\nEntre: Soporte IT 24/7 S.L. y SAPI Technologies S.L.\n1. Objeto: Soporte técnico correctivo y preventivo 24x7 para servidores de producción y bases de datos.\n2. Entrada en vigor: 01/06/2026 hasta el 31/05/2027.\n3. Contraprestación económica: 1800.00 EUR/mes.\n4. Cláusulas esenciales: Tiempo de respuesta P1 inferior a 15 minutos, backup diario verificado y auditoría trimestral de parches.",
+    "expected_fields": {
+      "partes_involucradas": "Soporte IT 24/7 S.L. y SAPI Technologies S.L.",
+      "fecha_firma": "2026-05-01",
+      "fecha_inicio": "2026-06-01",
+      "fecha_fin": "2027-05-31",
+      "objeto_contrato": "Soporte técnico correctivo y preventivo 24x7 para servidores de producción y bases de datos",
+      "valor_monetario": "1800.00 EUR/mes",
+      "clausulas_clave": "Tiempo de respuesta P1 < 15 min, backup diario y auditoría trimestral"
+    }
+  },
+  {
+    "id": "contrato_005",
+    "document_type_expected": "Contrato Simple",
+    "raw_text": "CONTRATO DE LICENCIA DE USO DE MARCA Y SOFTWARE\nFirmado el 12 de Abril de 2026.\nComparecen: Global AI Holdings Ltd y SAPI Corp.\nAcuerdos:\nObjeto: Cesión no exclusiva de uso de marca y modelos de procesamiento de lenguaje natural en territorio europeo.\nPeriodo: Del 01/05/2026 al 30/04/2028.\nImporte: Royalty fijo de 15000.00 EUR más 5% de facturación neta.\nCláusulas Críticas: Prohibición de sublicenciamiento a competidores directos, auditoría contable anual y rescisión automática por insolvencia.",
+    "expected_fields": {
+      "partes_involucradas": "Global AI Holdings Ltd y SAPI Corp",
+      "fecha_firma": "2026-04-12",
+      "fecha_inicio": "2026-05-01",
+      "fecha_fin": "2028-04-30",
+      "objeto_contrato": "Cesión no exclusiva de uso de marca y modelos de procesamiento de lenguaje natural en territorio europeo",
+      "valor_monetario": "15000.00 EUR + 5% royalties",
+      "clausulas_clave": "Prohibición de sublicencia, auditoría anual y rescisión por insolvencia"
+    }
+  }
+]
