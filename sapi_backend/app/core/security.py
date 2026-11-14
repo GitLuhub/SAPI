@@ -2,6 +2,13 @@ from datetime import datetime, timedelta
 from typing import Dict, Any, Optional
 import uuid
 
+import bcrypt
+# Compatibilidad entre passlib y bcrypt >= 4.1.0 (evita AttributeError: module 'bcrypt' has no attribute '__about__')
+if not hasattr(bcrypt, "__about__"):
+    class _BcryptAbout:
+        __version__ = getattr(bcrypt, "__version__", "4.0.1")
+    bcrypt.__about__ = _BcryptAbout()
+
 from passlib.context import CryptContext
 from jose import jwt, JWTError
 

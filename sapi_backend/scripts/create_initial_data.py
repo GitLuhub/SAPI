@@ -3,6 +3,7 @@ from app.db.session import SessionLocal
 from app.db.models.user import User
 from app.db.models.document import DocumentType
 from app.core.security import get_password_hash
+from scripts.seed_demo import seed_demo
 
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -58,6 +59,10 @@ def create_initial_data():
         
         db.commit()
         print("Initial data created successfully!")
+
+        # Ejecutar seed representativo de documentos demo
+        print("Cargando catálogo de documentos de demostración...")
+        seed_demo(db)
         
     except Exception as e:
         db.rollback()
