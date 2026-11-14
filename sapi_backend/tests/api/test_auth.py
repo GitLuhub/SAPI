@@ -151,3 +151,19 @@ def test_logout(client: TestClient):
     response = client.post("/api/v1/auth/logout")
     assert response.status_code == 200
     assert "Logged out" in response.json()["message"]
+
+
+def test_register_ignores_admin_role_escalation(client: TestClient, db_session: Session):
+    """Verifica que un intento de inyección de role='admin' sea ignorado en /register."""
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "username": "attacker",
+            "email": "attacker@example.com",
+            "password": "password123",
+            "role": "admin"
+        },
+    )
+    assert response.status_code == 201
+    data = response.json()
+    assert data["role"] == "user"

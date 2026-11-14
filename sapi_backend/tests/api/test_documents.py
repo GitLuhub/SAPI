@@ -237,3 +237,21 @@ def test_list_document_types_cache_hit(mock_cache_get, client: TestClient, db_se
     response = client.get("/api/v1/documents/types/", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     assert response.json()[0]["name"] == "Cached Type"
+
+
+def test_list_documents_multi_tenant_isolation(client: TestClient, db_session: Session):
+    """Un usuario estándar solo ve sus propios documentos, no los de otros usuarios."""
+    user1 = setup_user(db_session, username="tenant_user1")
+    user2 = setup_user(db_session, username="tenant_user2")
+    token1 = create_test_token(user1)
+    token2 = create_test_token(user2)
+
+    doc1 = make_document(db_session, user1, filename="user1_secret.pdf")
+    doc2 = make_document(db_session, user2, filename="user2_secret.pdf")
+
+    # user1 solo debe ver su doc1
+    res1 = client.get("/api/v1/documents/", headers={"Authorization": f"Bearer {token1}"})
+    assert res1.status_code == 200
+    filenames1 = [d["original_filename"] for d in res1.json()["items"]]
+    assert "user1_secret.pdf" in filenames1
+    assert "user2_secret.pdf" not in filenames1

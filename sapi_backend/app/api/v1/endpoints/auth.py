@@ -134,7 +134,7 @@ async def register(
         email=user_data.email,
         full_name=user_data.full_name,
         hashed_password=get_password_hash(user_data.password),
-        role=user_data.role.value if hasattr(user_data.role, "value") else user_data.role,
+        role="user",  # Forzado: previene escalada de privilegios en registro publico
         is_active=True,
         is_superuser=False,
     )
@@ -181,3 +181,4 @@ async def refresh_token(
 async def logout(response: Response):
     response.delete_cookie("refresh_token", path="/api/v1/auth/refresh")
     return {"message": "Logged out successfully"}
+

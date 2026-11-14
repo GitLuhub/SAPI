@@ -146,14 +146,19 @@ def process_document_task(self, document_id: str) -> dict:
     except Exception as exc:
         logger.error(f"Error processing document {document_id}: {exc}")
         
-        document = db.query(Document).filter(Document.id == UUID(document_id)).first()
-        if document:
-            document.status = "ERROR"
-            document.processing_error = str(exc)
-            document.processing_completed_at = datetime.utcnow()
-            db.commit()
+        try:
+            db.rollback()
+            document = db.query(Document).filter(Document.id == UUID(document_id)).first()
+            if document:
+                document.status = "ERROR"
+                document.processing_error = str(exc)
+                document.processing_completed_at = datetime.utcnow()
+                db.commit()
+        except Exception as rollback_err:
+            logger.error(f"Error persisting document error state: {rollback_err}")
         
         raise self.retry(exc=exc, countdown=60 * (2 ** self.request.retries))
     
     finally:
         db.close()
+

@@ -63,6 +63,10 @@ async def list_documents(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ) -> PaginatedResponse:
+    upload_user_id = None
+    if not (current_user.is_superuser or current_user.role in ("admin", "document_reviewer")):
+        upload_user_id = current_user.id
+
     documents, total = crud_document.list_filtered(
         db,
         status_filter=status_filter.value if status_filter else None,
@@ -70,6 +74,7 @@ async def list_documents(
         search_query=search_query,
         date_from=date_from,
         date_to=date_to,
+        upload_user_id=upload_user_id,
         page=page,
         size=size,
     )
@@ -156,7 +161,15 @@ async def upload_document(
     db.refresh(document)
 
     message_broker = MessageBrokerService()
-    message_broker.publish_document_processing(str(document.id))
+    published = message_broker.publish_document_processing(str(document.id))
+    if not published:
+        document.status = DocumentStatus.ERROR.value
+        document.processing_error = "Error al encolar en el broker de mensajes Redis"
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Error al encolar procesamiento en el broker. Intente nuevamente.",
+        )
 
     if current_user.email:
         notification_service.notify_document_uploaded(
@@ -183,12 +196,17 @@ async def export_documents(
     current_user: User = Depends(get_current_user),
 ):
     """Exporta los campos extraídos de documentos en formato CSV o XLSX (K2)."""
+    upload_user_id = None
+    if not (current_user.is_superuser or current_user.role in ("admin", "document_reviewer")):
+        upload_user_id = current_user.id
+
     documents, _ = crud_document.list_filtered(
         db,
         status_filter=status_filter.value if status_filter else None,
         document_type_id=document_type_id,
         date_from=date_from,
         date_to=date_to,
+        upload_user_id=upload_user_id,
         page=1,
         size=100_000,
     )
@@ -218,11 +236,18 @@ async def export_documents(
         else:
             rows.append(base + ["", "", "", "", "", created])
 
+    def _sanitize_cell(val):
+        if isinstance(val, str) and val and val[0] in ("=", "+", "-", "@", "\t", "\r"):
+            return f"'{val}"
+        return val
+
+    sanitized_rows = [[_sanitize_cell(cell) for cell in row] for row in rows]
+
     if fmt == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(header)
-        writer.writerows(rows)
+        writer.writerows(sanitized_rows)
         output.seek(0)
         return StreamingResponse(
             iter([output.getvalue()]),
@@ -553,3 +578,4 @@ async def list_document_types(
     ]
     cache_service.set(_DOCUMENT_TYPES_CACHE_KEY, serialized)
     return types
+
