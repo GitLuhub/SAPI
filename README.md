@@ -1,201 +1,285 @@
-# SAPI - Sistema de Automatización y Procesamiento Documental Inteligente
+# SAPI — Sistema de Automatización y Procesamiento Documental Inteligente
 
-![SAPI Banner](https://img.shields.io/badge/SAPI-Inteligencia%20Artificial-0052CC?style=for-the-badge)
+[![Coverage](https://img.shields.io/badge/Coverage-99.93%25-brightgreen?style=flat-square&logo=pytest)](file:///z:/proyectos/SAPI/sapi_backend/tests)
+[![Python](https://img.shields.io/badge/Python-3.13%2B-blue?style=flat-square&logo=python)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-336791?style=flat-square&logo=postgresql)](https://www.postgresql.org)
+[![React](https://img.shields.io/badge/React-18%2B-61DAFB?style=flat-square&logo=react)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5%2B-3178C6?style=flat-square&logo=typescript)](https://www.typescriptlang.org)
+[![Docker](https://img.shields.io/badge/Docker-8%20Servicios-2496ED?style=flat-square&logo=docker)](file:///z:/proyectos/SAPI/docker-compose.yml)
+[![Tests Backend](https://img.shields.io/badge/Tests%20Pytest-259%20passed-success?style=flat-square)](file:///z:/proyectos/SAPI/sapi_backend/tests)
+[![Tests Frontend](https://img.shields.io/badge/Tests%20Vitest-49%20passed-success?style=flat-square)](file:///z:/proyectos/SAPI/sapi_frontend/src)
+[![Security](https://img.shields.io/badge/Security-TLS%201.3%20%7C%20RBAC%20%7C%20GDPR-blueviolet?style=flat-square)](file:///z:/proyectos/SAPI/nginx/conf.d/default.conf)
 
-**SAPI** es una plataforma impulsada por IA (Google Gemini) diseñada para automatizar la extracción, clasificación y resumen de información de documentos estructurados y semi-estructurados (facturas y contratos), reduciendo significativamente la carga de trabajo manual, los tiempos de procesamiento y los errores humanos.
+**SAPI** es una plataforma de ingeniería documental cloud-native impulsada por Inteligencia Artificial multimodal (**Google Gemini 2.5 Flash**). Automatiza el ciclo completo de ingestión, clasificación fiscal/contractual, extracción estructurada de entidades y resúmenes ejecutivos sobre **facturas de proveedores** y **contratos comerciales**, integrando una estación de revisión humana (*Human-in-the-Loop*) para garantizar exactitud operativa y cumplimiento normativo.
 
 ---
 
-## 🚀 Características Principales
+## 💡 ¿Por qué SAPI? Decisiones de Ingeniería y Arquitectura
 
-*   **Clasificación Automática:** Identificación inteligente del tipo de documento (Ej. "Factura de Proveedor" vs "Contrato Simple") basada en su contenido con un umbral de confianza.
-*   **Extracción de Entidades con IA:** Extracción de campos clave (Nº de factura, fechas, importes, partes involucradas, cláusulas) utilizando Google Gemini 2.5 Flash.
-*   **Resúmenes Ejecutivos:** Generación automática de resúmenes concisos del contenido del documento para revisión rápida.
-*   **Procesamiento Asíncrono:** Arquitectura robusta y escalable basada en workers de Celery y Redis para manejar altos volúmenes de documentos sin bloquear la API.
-*   **Revisión Humana (Human-in-the-Loop):** Panel de administración en React donde los usuarios pueden verificar, editar y aprobar los datos extraídos por la IA antes de darlos por procesados.
-*   **Reintento Manual:** Los documentos en estado ERROR o REVIEW_NEEDED pueden reencolar manualmente desde la interfaz para reprocesamiento.
-*   **Exportación CSV/Excel:** Descarga de todos los campos extraídos en formato CSV o XLSX con filtros opcionales por estado y fecha.
-*   **Almacenamiento Seguro:** Integración con proveedores de Object Storage (AWS S3 o Local) para guardar de forma segura los documentos originales.
-*   **Rate Limiting por Rol:** Límites de subida diferenciados según rol (usuario: 10/min, revisor: 30/min, admin: sin límite efectivo).
+SAPI fue diseñado bajo estándares de software profesional empresarial, priorizando la resiliencia ante fallos externos, la observabilidad en producción y la separación estricta de responsabilidades:
+
+| Decisión Técnica | Alternativa Descartada | Justificación de Ingeniería |
+| :--- | :--- | :--- |
+| **Worker Asíncrono (Celery + Redis)** | `BackgroundTasks` de FastAPI | El parsing de PDFs complejos y la decodificación multimodal son intensivos en CPU y memoria. Ejecutarlos dentro del proceso web bloquearía el *Event Loop* asíncrono de FastAPI, degradando la latencia de la API HTTP. Celery aísla la carga en contenedores dedicados con concurrencia acotada. |
+| **Repository Pattern (`app/crud/`)** | Lógica CRUD en endpoints HTTP | Desacopla la capa de transporte HTTP de las operaciones de base de datos. Permite probar la lógica de persistencia y transacciones de forma aislada, reutilizar consultas compuestas (eliminando problemas de N+1 queries) y facilitar migraciones futuras de persistencia. |
+| **Circuit Breaker ante Gemini API** | Reintentos lineales simples | Si Google Gemini experimenta degradación, cortes de red o límites de cuota (HTTP 429), reintentar sin control satura las colas y dispara el gasto de API. El Circuit Breaker corta las llamadas tras 3 fallos consecutivos, entra en enfriamiento de 120s y activa fallbacks automáticos seguros. |
+| **Tokens Híbridos (Bearer + HttpOnly)** | JWT almacenado en `localStorage` | Guardar tokens de autenticación en `localStorage` deja la sesión vulnerable a ataques Cross-Site Scripting (XSS). SAPI usa Access Tokens de vida corta (30 min) en memoria/header y Refresh Tokens (7 días) en cookies con banderas `HttpOnly`, `Secure` y `SameSite=Lax`. |
+| **Rate Limiting $O(1)$ por Rol** | Consultas a BD por cada request | El middleware de rate limiting (`slowapi`) decodifica el rol del usuario directamente desde el payload del JWT sin tocar PostgreSQL, aplicando cuotas diferenciadas (10/min `user`, 30/min `revisor`, 1000/min `admin`) con impacto despreciable en la latencia. |
+| **Tests de Integración con PostgreSQL** | Pruebas exclusivas en SQLite | SQLite en memoria ignora ciertas restricciones relacionales, tipos UUID nativos y comportamientos de concurrencia. SAPI mantiene una suite dual: 259 pruebas rápidas en SQLite + suite de integración contra un PostgreSQL real (`test_documents_pg.py`). |
+
+---
+
+## 🚀 Capacidades Principales
+
+*   **Clasificación Automática Inteligente:** Identificación instantánea entre *Factura de Proveedor* y *Contrato Simple* con cálculo de índice de confianza ($c \in [0, 1]$).
+*   **Extracción Estructurada de Entidades (7 campos por tipo):**
+    *   *Facturas:* Nº Factura, Fecha Emisión, Fecha Vencimiento, Proveedor, NIF/CIF, Importe Total, Importe IVA.
+    *   *Contratos:* Partes Involucradas, Fecha Firma, Fecha Inicio, Fecha Fin, Objeto, Valor Monetario, Cláusulas Clave.
+*   **Resúmenes Ejecutivos:** Generación contextual de síntesis operativas ($\le$ 500 caracteres) generadas por IA.
+*   **Estación Human-in-the-Loop (HIL):** Interfaz visual React que resalta la confianza por semáforo de colores (Verde $\ge 0.9$, Amarillo $\ge 0.7$, Rojo $< 0.7$) y permite a revisores corregir y auditar los datos antes del procesamiento final.
+*   **Manejo de Fallos y Reintento Manual:** Capacidad de reencolar documentos en estado `ERROR` o `REVIEW_NEEDED` directamente desde la interfaz.
+*   **Exportación Masiva (CSV / Excel):** Generación de reportes tabulares de campos extraídos con filtros dinámicos por estado y rango de fechas.
+*   **Almacenamiento Conectable:** Soporte para Object Storage local desacoplado o buckets AWS S3 con URLs prefirmadas seguras.
+
+---
+
+## ⚙️ Arquitectura del Sistema (8 Contenedores)
+
+```mermaid
+flowchart TD
+    subgraph Edge ["Borde & Reverse Proxy"]
+        Client["Browser Web (React 18 + Vite)"]
+        Nginx["Nginx Reverse Proxy (:80 / :443 TLS 1.3)"]
+    end
+
+    subgraph Core ["Capa de API & Negocio"]
+        API["FastAPI Backend (:8000)"]
+        CRUD["Repository Pattern (app/crud/)"]
+        Audit["Audit Logger (audit_logs)"]
+    end
+
+    subgraph Async ["Colas & Procesamiento Asíncrono"]
+        Redis[("Redis 7 (Broker & Result Backend & Cache)")]
+        AIWorker["Celery Worker: ai_processing (Concurrency=2)"]
+        NotifWorker["Celery Worker: notifications (Concurrency=2)"]
+        CeleryBeat["Celery Beat (Healthchecks & Tareas Programadas)"]
+    end
+
+    subgraph Data ["Persistencia & Almacenamiento"]
+        Postgres[("PostgreSQL 15 (SQLAlchemy 2.0 + Alembic)")]
+        Storage["Storage Service (Local FS / AWS S3)"]
+    end
+
+    subgraph Monitoring ["Observabilidad & Telemetría"]
+        Prometheus["Prometheus (:9090)"]
+        Grafana["Grafana (:3001)"]
+        Flower["Flower (:5555)"]
+    end
+
+    Client -->|HTTPS :443| Nginx
+    Nginx -->|Proxy /| Client
+    Nginx -->|Proxy /api/v1| API
+    
+    API --> CRUD
+    CRUD --> Postgres
+    CRUD --> Audit
+    Audit --> Postgres
+    API -->|Caché DocumentTypes| Redis
+    API -->|Encolar Tareas| Redis
+    API -->|Upload Binarios| Storage
+    
+    Redis -->|Consumir Tarea| AIWorker
+    Redis -->|Consumir Notificación| NotifWorker
+    
+    AIWorker -->|Descargar Archivo| Storage
+    AIWorker -->|Extracción & Circuit Breaker| Gemini["Google Gemini API (gemini-2.5-flash)"]
+    AIWorker -->|Persistir Resultados| Postgres
+    
+    Prometheus -->|Scrape Metrics| API
+    Grafana -->|Query Metrics| Prometheus
+    Flower -->|Monitor Queues| Redis
+```
+
+---
+
+## 🛡️ Matriz de Seguridad, Privacidad y Gobernanza
+
+| Dimensión | Implementación en SAPI | Estándar de la Industria |
+| :--- | :--- | :--- |
+| **Cifrado en Tránsito** | Nginx configurado con TLS 1.2 y TLS 1.3, forzando HTTPS con redirección 301. Ciphers modernos `HIGH:!aNULL:!MD5`. | OWASP / A+ SSL Labs |
+| **Autenticación** | JWT con algoritmo HS256, expiración estricta y refresh tokens seguros en cookie `HttpOnly`. | RFC 7519 / NIST 800-63B |
+| **Control de Acceso (RBAC)** | Roles definidos (`admin`, `document_reviewer`, `user`). Validación de permisos en cada endpoint mediante dependencias FastAPI (`deps.py`). | Mínimo Privilegio (PoLP) |
+| **Auditoría & Trazabilidad** | Tabla `audit_logs` que registra de forma inmutable cada subida, modificación manual HIL, borrado o login con IP y User-Agent. | SOC 2 / ISO 27001 |
+| **Cumplimiento GDPR** | Endpoints de portabilidad de datos (`GET /api/v1/users/me/export`) y derecho al olvido / anonimización (`DELETE /api/v1/users/me/anonymize`). | GDPR Art. 17 y Art. 20 |
+| **Protección contra DoS** | Rate limiting por IP y rol mediante `slowapi` con límites diferenciados. Restricción de payload a 15 MB. | OWASP API Security Top 10 |
+| **Aislamiento de Archivos** | Los binarios cargados se sirven a través del header interno de Nginx `X-Accel-Redirect`, impidiendo el acceso directo sin token. | Zero Trust Storage Access |
 
 ---
 
 ## 🛠️ Stack Tecnológico
 
-**Backend:**
-*   **Framework:** FastAPI (Python 3.13+)
-*   **Base de Datos:** PostgreSQL 15 (SQLAlchemy 2.0 + Alembic)
-*   **Procesamiento en Background:** Celery + Redis
-*   **Inteligencia Artificial:** Google Gemini API (`google-genai`, modelo `gemini-2.5-flash`)
-*   **Autenticación:** JWT (access + refresh tokens) con Passlib/Bcrypt
-*   **Rate Limiting:** slowapi con límites diferenciados por rol
-*   **Monitoreo:** Prometheus + Grafana + Flower
+### Backend
+*   **Runtime & Framework:** Python 3.13+ | FastAPI 0.115+
+*   **ORM & Migraciones:** SQLAlchemy 2.0 (tipado estricto) | Alembic
+*   **Base de Datos:** PostgreSQL 15
+*   **Broker & Caché:** Redis 7 | Celery 5.4+
+*   **Inteligencia Artificial:** SDK oficial unificado `google-genai` (Google Gemini 2.5 Flash)
+*   **Rate Limiting & Seguridad:** `slowapi` | `passlib` con `bcrypt` | `python-jose`
 
-**Frontend:**
-*   **Framework:** React 18+ con TypeScript
-*   **Herramientas de Construcción:** Vite
-*   **Estilos:** Tailwind CSS
-*   **Estado & Data Fetching:** React Query + Zustand
-*   **Enrutamiento:** React Router DOM
+### Frontend
+*   **Framework & Lenguaje:** React 18+ | TypeScript 5+
+*   **Herramientas de Build:** Vite
+*   **Estilos & Diseño:** Tailwind CSS (diseño responsivo)
+*   **Gestión de Estado & Caché Server:** TanStack React Query + Zustand
+*   **Testing:** Vitest + React Testing Library
 
-**Infraestructura & DevOps:**
-*   **Contenedores:** Docker & Docker Compose (8 servicios)
-*   **Proxy Inverso:** Nginx con HTTPS (TLS 1.2/1.3)
-*   **Testing:** Pytest 259 tests (99.93% cobertura) + Vitest 49 tests frontend
-
----
-
-## ⚙️ Arquitectura del Sistema
-
-SAPI utiliza una arquitectura de microservicios contenerizados:
-
-1.  **API Gateway (Nginx):** Enruta el tráfico estático al frontend y las peticiones `/api/v1` al backend.
-2.  **SAPI Frontend:** Interfaz de usuario React que consume la API REST.
-3.  **SAPI Backend (FastAPI):** Gestiona la lógica de negocio, autenticación, CRUD de documentos y delegación de tareas pesadas.
-4.  **Message Broker (Redis):** Actúa como cola de mensajes para las tareas asíncronas.
-5.  **AI Workers (Celery):** Descargan el documento, llaman a la API de Gemini, extraen los datos y actualizan el estado en la base de datos de manera asíncrona.
-6.  **Database (PostgreSQL):** Almacena metadatos de documentos, datos extraídos y usuarios.
+### Infraestructura & DevOps
+*   **Contenedores:** Docker & Docker Compose (8 microservicios orquestados)
+*   **Proxy Inverso & Gateway:** Nginx (TLS 1.3, Gzip, X-Accel-Redirect)
+*   **Monitoreo & SRE:** Prometheus | Grafana Dashboards | Flower
+*   **Pruebas de Carga:** Locust (`locustfile.py` para 50+ usuarios concurrentes)
 
 ---
 
-## 📦 Instalación y Despliegue (Local / Desarrollo)
+## 📦 Instalación y Puesta en Marcha (Local / Docker)
 
 ### Prerrequisitos
-*   [Docker](https://docs.docker.com/get-docker/) y Docker Compose instalados.
-*   Una API Key de Google Gemini (puedes obtenerla en [Google AI Studio](https://aistudio.google.com/)).
+*   [Docker Engine](https://docs.docker.com/get-docker/) $\ge 24.0$ y Docker Compose $\ge v2$.
+*   API Key de Google Gemini (obtenible gratuitamente en [Google AI Studio](https://aistudio.google.com/)).
 
-### Pasos de Configuración
+### 1. Clonar el Repositorio
+```bash
+git clone <url-del-repositorio>
+cd SAPI
+```
 
-1.  **Clonar el repositorio:**
-    ```bash
-    git clone <url-del-repositorio>
-    cd SAPI
-    ```
+### 2. Configurar Variables de Entorno
+Copia el archivo de ejemplo y configura tu `GEMINI_API_KEY`:
+```bash
+cp sapi_backend/.env.example sapi_backend/.env
+```
+*(Edita `sapi_backend/.env` e introduce tu clave de Google Gemini).*
 
-2.  **Configurar Variables de Entorno:**
-    Copia el archivo de ejemplo y configura tus credenciales reales (especialmente la `GEMINI_API_KEY`):
-    ```bash
-    cp sapi_backend/.env.example sapi_backend/.env
-    ```
-    *Edita el archivo `sapi_backend/.env` con tus credenciales.*
+### 3. Construir y Desplegar el Stack Completo
+```bash
+# Levanta los 8 contenedores en segundo plano
+docker-compose up --build -d
+```
 
-3.  **Construir y levantar los contenedores:**
-    ```bash
-    docker-compose up --build -d
-    ```
+Para incluir la suite de observabilidad (Prometheus, Grafana y Flower):
+```bash
+docker-compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+```
 
-4.  **Verificar el estado de los servicios:**
-    ```bash
-    docker-compose ps
-    ```
-    Asegúrate de que `backend`, `db`, `redis`, `ai_worker` y `web_client` estén en estado *Up*.
+### 4. Verificar Estado de los Servicios
+```bash
+docker-compose ps
+```
 
-### Acceso a la Aplicación
-*   **Frontend (Panel de Administración):** `http://localhost`
-*   **Documentación de la API (Swagger UI):** `http://localhost/api/v1/docs` o `http://localhost:8000/docs`
+### 🌐 Puntos de Acceso
+*   **Frontend (Panel Web):** [https://localhost](https://localhost) o [http://localhost](http://localhost) (redirige automáticamente a HTTPS)
+*   **API REST Documentación Interactiva (Swagger UI):** [http://localhost:8000/docs](http://localhost:8000/docs)
+*   **Grafana Dashboards:** [http://localhost:3001](http://localhost:3001) *(admin / admin)*
+*   **Prometheus Metadatos:** [http://localhost:9090](http://localhost:9090)
+*   **Flower (Monitor Celery):** [http://localhost:5555](http://localhost:5555)
 
 ---
 
-## 🧪 Ejecución de Pruebas (Testing)
+## 🧪 Batería de Pruebas Automatizadas
 
-El proyecto cuenta con una suite completa de pruebas unitarias y de integración.
+SAPI cuenta con una cobertura de pruebas exhaustiva superior al 99%:
 
-**Backend (Pytest — 259 tests, 99.93% cobertura):**
+### Backend (Pytest — 259 tests, 99.93% cobertura)
 ```bash
 cd sapi_backend
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate  # o .venv\Scripts\Activate en Windows
 pip install -r requirements.txt
-python -m pytest --cov=app --cov-report=term-missing
+pytest --cov=app --cov-report=term-missing
 ```
 
-**Frontend (Vitest — 49 tests, 92.85% cobertura de funciones):**
+### Frontend (Vitest — 49 tests)
 ```bash
 cd sapi_frontend
 npm install
-npm test             # modo watch
-npm run test:coverage  # con reporte de cobertura
+npm test             # Modo interactivo
+npm run test:coverage # Reporte de cobertura
 ```
 
-**Tests de integración con PostgreSQL real (requiere Docker):**
+### Pruebas de Integración con PostgreSQL Real
 ```bash
 cd sapi_backend
-pytest tests/integration/ --integration
+pytest tests/integration/test_documents_pg.py --integration
 ```
 
-**Tests de carga (Locust — 50 usuarios concurrentes):**
+### Pruebas de Carga y Concurrencia (Locust)
 ```bash
 pip install locust
 locust --headless -u 50 -r 5 --run-time 60s \
-  --host http://localhost:8000/api/v1 -f locustfile.py
+  --host http://localhost:8000/api/v1 -f sapi_backend/locustfile.py
 ```
 
 ---
 
-## 📖 Uso del Sistema (Flujo Principal)
+## 📖 Flujo de Operación (End-to-End)
 
-1.  **Registro/Login:** Accede al panel frontend e inicia sesión (`admin / admin123` en local).
-2.  **Carga de Documentos:** Sube un archivo PDF, JPG o PNG desde el Dashboard (máx. 10 MB). El documento queda en estado `UPLOADED`.
-3.  **Procesamiento IA:** El Celery Worker descarga el documento, llama a Gemini y clasifica el contenido. El estado cambia a `PROCESSING` → `PROCESSED` (o `REVIEW_NEEDED` si confianza < 70%).
-4.  **Revisión HIL:** Abre el detalle del documento. Verás el original a la izquierda y los campos extraídos con su nivel de confianza a la derecha. Edita cualquier campo para corregirlo y pulsa "Guardar Cambios".
-5.  **Reintento:** Si el procesamiento falló (`ERROR`) o requiere revisión, el botón "Reintentar" reencolará el documento automáticamente.
-6.  **Exportación:** Desde el Dashboard, descarga todos los campos extraídos en **CSV** o **Excel** con un clic (respeta el filtro de estado activo).
+```
+[1. Login] ────────► [2. Carga Documento] ────► [3. Procesamiento Asíncrono]
+(Roles: Admin,        (PDF, PNG, JPEG          (Worker Celery + Circuit Breaker
+Revisor, User)         hasta 10 MB)             Google Gemini 2.5 Flash)
+                                                          │
+                                                          ▼
+[6. Exportación] ◄─── [5. Aprobación HIL] ◄─── [4. Semáforo de Confianza]
+(CSV / XLSX con       (Revisor edita y          (Verde >= 0.9, Amarillo >= 0.7,
+filtros de fecha)      confirma en pantalla)     Rojo < 0.7 -> REVIEW_NEEDED)
+```
+
+1.  **Ingreso y Control de Acceso:** Inicia sesión con credenciales de usuario o revisor.
+2.  **Carga de Documento:** Arrastra una factura o contrato en PDF o imagen. El sistema valida el MIME type, el tamaño ($\le 10\text{ MB}$) y emite un `202 Accepted` de inmediato.
+3.  **Procesamiento Desacoplado:** Celery descarga el archivo, consulta Gemini a través del Circuit Breaker, clasifica el tipo de documento y extrae las 7 entidades requeridas.
+4.  **Evaluación de Confianza:** Si la confianza es $\ge 70\%$, pasa a `PROCESSED`; de lo contrario, se marca como `REVIEW_NEEDED`.
+5.  **Revisión Humana (HIL):** El revisor examina el PDF original en paralelo a los campos extraídos, ajusta cualquier discrepancia y guarda los cambios (registrándose en `AuditLog`).
+6.  **Exportación y Reintento:** Descarga masiva de datos estructurados en formato CSV o Excel, o reencolado con un clic de documentos con error.
 
 ---
 
-## 📄 Estructura del Proyecto
+## 📂 Estructura del Repositorio
 
 ```text
 SAPI/
-├── sapi_backend/                 # Código fuente de FastAPI
+├── sapi_backend/                       # Microservicio Backend (FastAPI)
 │   ├── app/
-│   │   ├── api/                  # Endpoints (Auth, Users, Documents)
-│   │   ├── core/                 # Configuración, Seguridad (JWT)
-│   │   ├── db/                   # Modelos SQLAlchemy y Base de Datos
-│   │   ├── schemas/              # Modelos Pydantic (Validación I/O)
-│   │   ├── services/             # Lógica de Negocio (AI, Storage)
-│   │   └── tasks/                # Tareas Asíncronas (Celery)
-│   ├── tests/                    # Suite de Pruebas (Pytest)
-│   ├── Dockerfile                # Configuración de contenedor Backend
-│   └── requirements.txt          # Dependencias de Python
-├── sapi_frontend/                # Código fuente de React
+│   │   ├── api/v1/                     # Controladores HTTP y Endpoints REST
+│   │   │   ├── endpoints/              # Auth, Documents, Users, GDPR
+│   │   │   └── deps.py                 # Inyección de dependencias y RBAC
+│   │   ├── core/                       # Configuración, JWT, Rate Limiting, Audit
+│   │   ├── crud/                       # Repository Pattern (crud_document, crud_extracted_data)
+│   │   ├── db/                         # SQLAlchemy declarative base, session y modelos
+│   │   ├── schemas/                    # Contratos de datos tipados Pydantic
+│   │   ├── services/                   # AI Service (Circuit Breaker), Storage, Cache, Notif
+│   │   └── tasks/                      # Tareas Celery (document_processing, notify, beat)
+│   ├── tests/                          # 259 pruebas unitarias y de integración
+│   ├── Dockerfile                      # Imagen multi-stage Python 3.13
+│   └── requirements.txt                # Dependencias fijadas
+├── sapi_frontend/                      # Cliente Web SPA (React 18 + TypeScript)
 │   ├── src/
-│   │   ├── api/                  # Llamadas Axios al Backend
-│   │   ├── components/           # Componentes UI reutilizables
-│   │   ├── pages/                # Vistas (Dashboard, DocumentDetail, Login)
-│   │   └── types/                # Interfaces TypeScript
-│   └── Dockerfile                # Configuración de contenedor Frontend
-├── nginx/                        # Configuración del Proxy Inverso
-├── docker-compose.yml            # Orquestación de contenedores
-└── docker-compose.monitoring.yml # Prometheus + Grafana + Flower
+│   │   ├── api/                        # Capa de cliente Axios con interceptores
+│   │   ├── components/                 # Componentes de UI (Navbar, Badges, Modales)
+│   │   ├── hooks/                      # Custom hooks (useDocumentList, useDocumentDetail)
+│   │   ├── pages/                      # Dashboard, DocumentDetail, Login
+│   │   └── types/                      # Definiciones de tipos TypeScript
+│   ├── Dockerfile                      # Build y servicio Nginx optimizado
+│   └── package.json                    # Dependencias y scripts de prueba Vitest
+├── nginx/                              # Configuración Gateway (TLS 1.3, proxy_pass, security)
+├── monitoring/                         # Configuración Prometheus, Grafana y Alertas
+├── backups/                            # Scripts de respaldo automatizado PostgreSQL
+├── docker-compose.yml                  # Orquestador principal (8 contenedores)
+├── docker-compose.monitoring.yml       # Overlay de observabilidad
+└── README.md                           # Documentación técnica principal
 ```
 
 ---
 
-## 🛡️ Seguridad y Buenas Prácticas Implementadas
+## 📄 Licencia y Autores
 
-*   **Hasheo de Contraseñas:** Se utiliza `Bcrypt` para almacenar contraseñas de forma segura.
-*   **Autenticación JWT:** Tokens de corta duración para la comunicación Frontend-Backend.
-*   **Desacoplamiento de Base de Datos:** Modelos agnósticos (ej. `sqlalchemy.UUID`) que permiten pruebas locales rápidas (SQLite) y escalabilidad en producción (PostgreSQL).
-*   **Sanitización de Respuestas IA:** Lógica estricta de parseo JSON para evitar la inyección de código desde las respuestas del LLM (eliminación de vulnerabilidades tipo `eval()`).
-*   **Dockerización Multi-Stage:** El frontend se compila y se sirve como estático a través de Nginx en producción, minimizando la superficie de ataque y el tamaño de la imagen.
-
----
-
-## 📊 Estado del Proyecto
-
-| Componente | Estado |
-|---|---|
-| Backend API (FastAPI) | ✅ Producción |
-| Frontend React | ✅ Producción |
-| Procesamiento IA (Gemini) | ✅ Producción |
-| HTTPS / Nginx | ✅ Configurado |
-| Monitoreo (Prometheus/Grafana) | ✅ Operativo |
-| Tests backend | ✅ 259 tests / 99.93% cobertura |
-| Tests frontend | ✅ 49 tests / 92.85% funciones |
-| GDPR (exportación + borrado) | ✅ Implementado |
-| Sprint K (reprocess/export/rate) | ✅ Completo |
-
----
-
-**SAPI (Sistema de Automatización y Procesamiento Documental Inteligente) - Versión 1.1.0**
-*Desarrollado para optimizar los flujos de trabajo documentales corporativos.*
+Proyecto desarrollado bajo los más exigentes estándares de arquitectura de software, inteligencia artificial aplicada y observabilidad para entornos cloud-native corporativos.
