@@ -1,0 +1,24 @@
+# Este archivo es un ejemplo para desarrolladores que trabajan en su disco local (ej. C:\ o Linux nativo)
+# y desean habilitar 'hot-reload' en tiempo real sin reconstruir imágenes.
+# Para activarlo:
+#   1. Copia este archivo como 'docker-compose.override.yml'
+#   2. Docker Compose lo fusionará automáticamente con docker-compose.yml
+#
+# NOTA: No lo utilices si estás trabajando sobre una unidad de red Samba/SMB montada en Windows (como Z:\).
+
+services:
+  backend:
+    volumes:
+      - ./sapi_backend:/app
+
+  ai_worker:
+    volumes:
+      - ./sapi_backend:/app
+
+  notification_worker:
+    volumes:
+      - ./sapi_backend:/app
+
+  celery_beat:
+    volumes:
+      - ./sapi_backend:/app

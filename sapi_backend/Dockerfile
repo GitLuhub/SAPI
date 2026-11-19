@@ -15,7 +15,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 RUN mkdir -p /app/uploads && chmod 755 /app/uploads
 
-COPY app /app/app
+COPY . /app
 
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1

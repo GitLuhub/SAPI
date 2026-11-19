@@ -39,6 +39,7 @@ coverage.xml
 *.log
 
 # Entornos Docker y Volúmenes Locales
+docker-compose.override.yml
 sapi_db_data/
 sapi_redis_data/
 uploads/

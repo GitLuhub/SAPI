@@ -5,15 +5,15 @@ services:
   # API Gateway (Nginx)
   # ----------------------------------------
   nginx:
-    image: nginx:latest
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
     container_name: sapi_nginx
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/conf.d:/etc/nginx/conf.d:ro
-      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - uploads_data:/app/uploads:ro
     depends_on:
       - backend
       - web_client
@@ -54,7 +54,7 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
     volumes:
-      - ./sapi_backend:/app
+      - uploads_data:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -134,7 +134,7 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
     volumes:
-      - ./sapi_backend:/app
+      - uploads_data:/app/uploads
     depends_on:
       - db
       - redis
@@ -167,7 +167,7 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
     volumes:
-      - ./sapi_backend:/app
+      - uploads_data:/app/uploads
     depends_on:
       - db
       - redis
@@ -199,7 +199,7 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
     volumes:
-      - ./sapi_backend:/app
+      - uploads_data:/app/uploads
     depends_on:
       - db
       - redis
@@ -243,6 +243,7 @@ services:
 volumes:
   db_data:
   redis_data:
+  uploads_data:
 
 # ----------------------------------------
 # Networks

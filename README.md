@@ -164,17 +164,17 @@ cp sapi_backend/.env.example sapi_backend/.env
 ### 3. Construir y Desplegar el Stack Completo
 ```bash
 # Levanta los 8 contenedores en segundo plano
-docker-compose up --build -d
+docker compose up --build -d
 ```
 
 Para incluir la suite de observabilidad (Prometheus, Grafana y Flower):
 ```bash
-docker-compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
 ```
 
 ### 4. Verificar Estado de los Servicios
 ```bash
-docker-compose ps
+docker compose ps
 ```
 
 ### 🌐 Puntos de Acceso
