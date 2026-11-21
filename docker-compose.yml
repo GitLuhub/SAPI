@@ -125,7 +125,7 @@ services:
       dockerfile: Dockerfile
     container_name: sapi_ai_worker
     command: >
-      sh -c "celery -A app.tasks.celery_app worker --loglevel=info --concurrency=2 -Q ai_processing"
+      sh -c "celery -A app.tasks.celery_app worker --loglevel=info --concurrency=2 -Q ai_processing,default"
     env_file:
       - .env
     environment:

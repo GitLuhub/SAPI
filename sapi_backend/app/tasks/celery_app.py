@@ -23,8 +23,8 @@ celery_app.conf.update(
     task_track_started=True,
     task_acks_late=True,
     worker_prefetch_multiplier=1,
-    task_time_limit=300,  # 5 min límite duro para evitar bloqueo de workers
-    task_soft_time_limit=240,  # 4 min límite suave
+    task_time_limit=360,  # 6 min límite duro para evitar bloqueo de workers en scans complejos
+    task_soft_time_limit=300,  # 5 min límite suave
     task_routes={
         'app.tasks.document_processing_tasks.*': {'queue': 'ai_processing'},
         'app.tasks.notification_tasks.*': {'queue': 'notifications'},
