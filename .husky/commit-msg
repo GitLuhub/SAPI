@@ -1,0 +1,9 @@
+# Guard: commitlint no puede ejecutarse desde rutas UNC (Samba/SMB en Windows).
+# Detectamos si el directorio de trabajo actual es una ruta UNC y saltamos el
+# lint con un aviso en lugar de bloquear el commit.
+if pwd | grep -qE '^//'; then
+  echo "⚠️  commitlint omitido: directorio de red (Samba/UNC). Valida el mensaje manualmente."
+  exit 0
+fi
+
+npx --no -- commitlint --edit "$1"
