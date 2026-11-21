@@ -212,7 +212,7 @@ def test_call_gemini_with_image_bytes(mock_types, mock_genai):
 
     mock_types.Part.from_bytes.assert_called_once_with(data=b"\x89PNG", mime_type="image/png")
     mock_genai.Client.return_value.models.generate_content.assert_called_once_with(
-        model="gemini-2.5-flash",
+        model="gemini-3.8-flash",
         contents=[mock_part, "describe this"],
     )
     assert result == "image response"
@@ -319,3 +319,60 @@ def test_circuit_breaker_resets_after_duration(mock_genai):
     result = service._call_gemini("test")
     assert result == "OK"
     assert service._failure_count == 0  # Reseteado en _is_circuit_open + éxito
+
+
+# ---------------------------------------------------------------------------
+# Unified Document Processing & Fallback Model
+# ---------------------------------------------------------------------------
+
+@patch("app.services.ai_service.genai")
+def test_process_document_unified(mock_genai):
+    unified_json = '''{
+        "tipo": "Factura de Proveedor",
+        "confianza": 0.96,
+        "resumen": "Factura de suministros médicos",
+        "campos": [
+            {"nombre": "numero_factura", "valor": "F-999", "confianza": 0.95},
+            {"nombre": "importe_total", "valor": "1200", "confianza": 0.90}
+        ]
+    }'''
+    _set_response(mock_genai, unified_json)
+
+    service = _make_service(mock_genai)
+    result = service.process_document_unified(text="text", image_bytes=b"dummy", image_mime_type="image/jpeg")
+
+    assert result["tipo"] == "Factura de Proveedor"
+    assert result["confianza"] == "0.96"
+    assert result["resumen"] == "Factura de suministros médicos"
+    assert len(result["campos"]) == 2
+    assert result["campos"][0]["field_name"] == "numero_factura"
+    assert result["campos"][0]["ai_extracted_value"] == "F-999"
+
+
+def test_process_document_unified_no_client():
+    with patch("app.services.ai_service.settings") as mock_settings:
+        mock_settings.GEMINI_API_KEY = None
+        service = GeminiAIService()
+
+    result = service.process_document_unified(text="test")
+    assert result["tipo"] == "Factura de Proveedor"
+    assert result["campos"] == []
+
+
+@patch("app.services.ai_service.genai")
+def test_call_gemini_fallback_model(mock_genai):
+    """Si el modelo principal falla, intenta con el modelo de fallback."""
+    mock_models = mock_genai.Client.return_value.models
+    # Primera llamada falla (modelo principal), segunda llamada tiene éxito (fallback)
+    first_resp = MagicMock()
+    first_resp.side_effect = Exception("503 Service Unavailable")
+    second_resp = MagicMock()
+    second_resp.text = "Fallback OK"
+
+    mock_models.generate_content.side_effect = [Exception("503 Service Unavailable"), second_resp]
+
+    service = _make_service(mock_genai)
+    res = service._call_gemini("test prompt")
+    assert res == "Fallback OK"
+    assert mock_models.generate_content.call_count == 2
+
