@@ -48,7 +48,8 @@ def test_process_document_task(mock_ai, mock_download, db_session: Session):
     ]
     mock_ai.summarize_document.return_value = "Summary"
 
-    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session):
+    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session), \
+         patch.object(db_session, "rollback"):
         db_session.close = MagicMock()
         result = process_document_task(str(doc.id))
 
@@ -73,7 +74,8 @@ def test_process_document_task_low_confidence(mock_ai, mock_download, db_session
     mock_ai.extract_entities.return_value = []
     mock_ai.summarize_document.return_value = "Low confidence summary"
 
-    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session):
+    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session), \
+         patch.object(db_session, "rollback"):
         db_session.close = MagicMock()
         result = process_document_task(str(doc.id))
 
@@ -87,7 +89,8 @@ def test_process_document_task_low_confidence(mock_ai, mock_download, db_session
 # ---------------------------------------------------------------------------
 
 def test_process_document_task_not_found(db_session: Session):
-    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session):
+    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session), \
+         patch.object(db_session, "rollback"):
         db_session.close = MagicMock()
         result = process_document_task(str(uuid.uuid4()))
 
@@ -108,7 +111,8 @@ def test_process_document_task_binary_content(mock_ai, mock_download, db_session
     mock_ai.extract_entities.return_value = []
     mock_ai.summarize_document.return_value = "Binary doc summary"
 
-    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session):
+    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session), \
+         patch.object(db_session, "rollback"):
         db_session.close = MagicMock()
         result = process_document_task(str(doc.id))
 
@@ -131,7 +135,8 @@ def test_process_document_task_nonnumeric_confidence(mock_ai, mock_download, db_
     mock_ai.extract_entities.return_value = []
     mock_ai.summarize_document.return_value = "Summary"
 
-    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session):
+    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session), \
+         patch.object(db_session, "rollback"):
         db_session.close = MagicMock()
         result = process_document_task(str(doc.id))
 
@@ -158,7 +163,8 @@ def test_process_document_task_image_multimodal(mock_ai, mock_download, db_sessi
     ]
     mock_ai.summarize_document.return_value = "Factura de imagen procesada correctamente."
 
-    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session):
+    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session), \
+         patch.object(db_session, "rollback"):
         db_session.close = MagicMock()
         result = process_document_task(str(doc.id))
 
@@ -231,7 +237,8 @@ def test_process_document_task_updates_existing_field(mock_ai, mock_download, db
     ]
     mock_ai.summarize_document.return_value = "Summary"
 
-    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session):
+    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session), \
+         patch.object(db_session, "rollback"):
         db_session.close = MagicMock()
         result = process_document_task(str(doc.id))
 
@@ -251,7 +258,8 @@ def test_process_document_task_exception_marks_error(mock_download, db_session: 
     user, doc = _setup(db_session)
     mock_download.side_effect = Exception("Storage failure")
 
-    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session):
+    with patch("app.tasks.document_processing_tasks.SessionLocal", return_value=db_session), \
+         patch.object(db_session, "rollback"):
         db_session.close = MagicMock()
         with pytest.raises(Exception):
             process_document_task(str(doc.id))

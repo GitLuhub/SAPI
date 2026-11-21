@@ -367,7 +367,7 @@ describe('DocumentDetailPage', () => {
       await waitFor(() => screen.getByDisplayValue('12345678Z'));
       // El campo nif_proveedor tiene 0.55 → debe tener indicador de alerta
       expect(
-        screen.getByLabelText('Confianza baja — requiere revisión')
+        screen.getAllByLabelText('Confianza baja — requiere revisión')[0]
       ).toBeInTheDocument();
     });
 

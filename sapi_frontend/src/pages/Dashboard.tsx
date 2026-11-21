@@ -203,14 +203,20 @@ export default function DashboardPage() {
                     type="text"
                     placeholder="Buscar documentos..."
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setPage(1);
+                    }}
+                    className="w-full pl-10 pr-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 text-secondary-900 bg-white placeholder-secondary-400"
                   />
                 </div>
                 <select
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as DocumentStatus | '')}
-                  className="px-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value as DocumentStatus | '');
+                    setPage(1);
+                  }}
+                  className="px-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 text-secondary-900 bg-white"
                 >
                   <option value="">Todos los estados</option>
                   <option value="UPLOADED">Subido</option>
@@ -313,21 +319,23 @@ export default function DashboardPage() {
               )}
 
               {documentsData && documentsData.pages > 1 && (
-                <div className="flex justify-center gap-2 mt-6">
+                <div className="flex justify-center items-center gap-3 mt-6">
                   <button
+                    type="button"
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     disabled={page === 1}
-                    className="px-4 py-2 border border-secondary-300 rounded-lg disabled:opacity-50"
+                    className="px-4 py-2 border border-secondary-300 rounded-lg bg-white text-secondary-700 font-medium hover:bg-secondary-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                   >
                     Anterior
                   </button>
-                  <span className="px-4 py-2">
+                  <span className="px-4 py-2 text-sm font-medium text-secondary-700 bg-secondary-100 rounded-lg">
                     Página {page} de {documentsData.pages}
                   </span>
                   <button
+                    type="button"
                     onClick={() => setPage((p) => p + 1)}
                     disabled={page >= documentsData.pages}
-                    className="px-4 py-2 border border-secondary-300 rounded-lg disabled:opacity-50"
+                    className="px-4 py-2 border border-secondary-300 rounded-lg bg-white text-secondary-700 font-medium hover:bg-secondary-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                   >
                     Siguiente
                   </button>

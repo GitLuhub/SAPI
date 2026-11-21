@@ -360,9 +360,15 @@ export default function DocumentDetailPage() {
                       onChange={(e) => handleFieldChange(field.field_name, e.target.value)}
                       aria-label={field.field_label || field.field_name}
                       aria-invalid={isLowConfidence}
-                      className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 ${
-                        field.is_corrected ? 'border-success bg-success/5' : ''
-                      } ${hasChanges ? 'border-warning bg-warning/5' : 'border-secondary-300'}`}
+                      className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 font-medium text-secondary-900 ${
+                        hasChanges
+                          ? 'border-warning bg-warning/5'
+                          : field.is_corrected
+                          ? 'border-success bg-success/5'
+                          : isLowConfidence
+                          ? 'border-amber-400 bg-amber-50/50'
+                          : 'border-secondary-300 bg-white'
+                      }`}
                     />
                     {field.is_corrected && (
                       <div className="flex items-center gap-1 mt-1 text-xs text-success">
@@ -386,7 +392,7 @@ export default function DocumentDetailPage() {
               <button
                 onClick={handleSave}
                 disabled={Object.keys(editedFields).length === 0 || updateMutation.isPending}
-                aria-label="Guardar cambios (Ctrl+Enter)"
+                title="Guardar cambios (Ctrl+Enter)"
                 className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {updateMutation.isPending ? (

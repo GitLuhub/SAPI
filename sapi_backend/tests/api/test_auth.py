@@ -155,6 +155,8 @@ def test_logout(client: TestClient):
 
 def test_register_ignores_admin_role_escalation(client: TestClient, db_session: Session):
     """Verifica que un intento de inyección de role='admin' sea ignorado en /register."""
+    from app.core.limiter import limiter
+    limiter.reset()
     response = client.post(
         "/api/v1/auth/register",
         json={

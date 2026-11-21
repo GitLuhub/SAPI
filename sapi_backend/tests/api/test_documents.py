@@ -29,12 +29,12 @@ def setup_user(db_session: Session, username="docuser", role="user") -> User:
     return user
 
 
-def make_doc(db_session: Session, user: User, status="UPLOADED", doc_id=None) -> Document:
+def make_doc(db_session: Session, user: User, status="UPLOADED", doc_id=None, filename="test.pdf") -> Document:
     doc_id = doc_id or uuid.uuid4()
     doc = Document(
         id=doc_id,
-        original_filename="test.pdf",
-        storage_path="documents/test.pdf",
+        original_filename=filename,
+        storage_path=f"documents/{filename}",
         file_size="100",
         mime_type="application/pdf",
         status=status,
@@ -44,6 +44,9 @@ def make_doc(db_session: Session, user: User, status="UPLOADED", doc_id=None) ->
     db_session.commit()
     db_session.refresh(doc)
     return doc
+
+
+make_document = make_doc
 
 
 # ---------------------------------------------------------------------------
@@ -211,6 +214,8 @@ def test_update_document_data(client: TestClient, db_session: Session):
 # ---------------------------------------------------------------------------
 
 def test_list_document_types(client: TestClient, db_session: Session):
+    from app.services.cache_service import cache_service
+    cache_service.delete("document_types:active")
     user = setup_user(db_session, username="docuser11")
     token = create_test_token(user)
     dt = DocumentType(name="Factura", description="Factura comercial", is_active=True)
