@@ -32,7 +32,8 @@ CONTRATO_FIELDS = [
     ("clausulas_clave", "Cláusulas Clave"),
 ]
 
-_MODEL = "gemini-2.5-flash"
+_MODEL = getattr(settings, "GEMINI_MODEL", "gemini-3.5-flash")
+_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 _MAX_FAILURES = 3
 _CIRCUIT_OPEN_DURATION = 120  # segundos
 
@@ -43,7 +44,10 @@ class GeminiAIService:
             logger.warning("GEMINI_API_KEY not configured. AI features will be limited.")
             self.client = None
         else:
-            self.client = genai.Client(api_key=settings.GEMINI_API_KEY)
+            self.client = genai.Client(
+                api_key=settings.GEMINI_API_KEY,
+                http_options={"timeout": 90000}
+            )
 
         # Circuit breaker state (por instancia)
         self._failure_count: int = 0
@@ -120,17 +124,34 @@ class GeminiAIService:
         else:
             contents = [prompt]
 
-        try:
-            response = self.client.models.generate_content(
-                model=_MODEL,
-                contents=contents,
-            )
-            self._record_success()
-            return response.text
-        except Exception as e:
-            self._record_failure()
-            logger.error(f"Error calling Gemini API: {e}")
-            raise
+        models_to_try = [_MODEL]
+        if _FALLBACK_MODEL and _FALLBACK_MODEL != _MODEL:
+            models_to_try.append(_FALLBACK_MODEL)
+
+        last_error = None
+        for model_name in models_to_try:
+            for attempt in range(2):
+                try:
+                    response = self.client.models.generate_content(
+                        model=model_name,
+                        contents=contents,
+                    )
+                    self._record_success()
+                    return response.text
+                except Exception as e:
+                    last_error = e
+                    logger.warning(
+                        f"Error calling Gemini model {model_name} (attempt {attempt + 1}/2): {e}"
+                    )
+                    if attempt == 0:
+                        time.sleep(2)
+            if len(models_to_try) > 1 and model_name != models_to_try[-1]:
+                logger.info(f"Falling back to candidate model {models_to_try[-1]}")
+                continue
+
+        self._record_failure()
+        logger.error(f"Error calling Gemini API: {last_error}")
+        raise last_error
 
     # ------------------------------------------------------------------
     # Public service methods
@@ -263,6 +284,90 @@ Responde SOLO con el resumen, sin preamble ni explicaciones.
         except Exception as e:
             logger.error(f"Summarization error: {e}")
             return "Resumen no disponible debido a un error."
+
+    def process_document_unified(
+        self,
+        text: str = "",
+        image_bytes: Optional[bytes] = None,
+        image_mime_type: Optional[str] = None,
+    ) -> Dict:
+        """
+        Analiza un documento de forma unificada en una sola llamada multimodal.
+        Extrae tipo de documento, confianza, resumen ejecutivo y campos estructurados.
+        Reduce sustancialmente la latencia, consumo de ancho de banda y fallos de timeout.
+        """
+        if not self.client:
+            return {
+                "tipo": "Factura de Proveedor",
+                "confianza": "0.75",
+                "resumen": "Resumen no disponible (AI no configurada).",
+                "campos": []
+            }
+
+        prompt = f"""Analiza exhaustivamente este documento.
+Primero determina si el documento es "Factura de Proveedor" o "Contrato Simple".
+Luego extrae los campos clave:
+Si es Factura:
+{json.dumps(FACTURA_FIELDS, ensure_ascii=False)}
+Si es Contrato:
+{json.dumps(CONTRATO_FIELDS, ensure_ascii=False)}
+
+Genera también un resumen ejecutivo conciso (máximo 500 caracteres).
+
+Responde ÚNICAMENTE con un JSON válido con esta estructura exacta:
+{{
+  "tipo": "Factura de Proveedor",
+  "confianza": 0.95,
+  "resumen": "Texto del resumen ejecutivo...",
+  "campos": [
+    {{"nombre": "nombre_campo", "valor": "valor extraído", "confianza": 0.95}}
+  ]
+}}
+"""
+        if not image_bytes:
+            prompt += f"\n\nTexto del documento:\n{text[:4000]}"
+
+        try:
+            response_text = self._call_gemini(prompt, image_bytes, image_mime_type)
+            result = self._parse_json_response(response_text)
+
+            doc_type = result.get("tipo", "Factura de Proveedor")
+            confidence = str(result.get("confianza", 0.75))
+            if confidence.replace(".", "").isdigit() and float(confidence) > 1:
+                confidence = str(float(confidence) / 100)
+
+            resumen = result.get("resumen") or ""
+            fields_data = result.get("campos", [])
+            relevant_fields = FACTURA_FIELDS if "factura" in doc_type.lower() else CONTRATO_FIELDS
+
+            parsed_fields = [
+                {
+                    "field_name": f.get("nombre", ""),
+                    "field_label": next(
+                        (label for name, label in relevant_fields if name == f.get("nombre")),
+                        f.get("nombre", "")
+                    ),
+                    "ai_extracted_value": str(f.get("valor") or ""),
+                    "ai_confidence": str(f.get("confianza", 0.75)),
+                    "final_value": str(f.get("valor") or ""),
+                }
+                for f in fields_data if isinstance(f, dict)
+            ]
+
+            return {
+                "tipo": doc_type,
+                "confianza": confidence,
+                "resumen": resumen[:500],
+                "campos": parsed_fields,
+            }
+        except Exception as e:
+            logger.error(f"Unified document processing error: {e}")
+            return {
+                "tipo": "Factura de Proveedor",
+                "confianza": "0.50",
+                "resumen": "Resumen no disponible debido a un error de procesamiento.",
+                "campos": []
+            }
 
 
 ai_service = GeminiAIService()

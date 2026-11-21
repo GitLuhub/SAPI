@@ -4,6 +4,7 @@ from typing import List
 from uuid import UUID
 
 from sqlalchemy.orm import Session
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.tasks.celery_app import celery_app
 from app.db.session import SessionLocal
@@ -66,9 +67,27 @@ def process_document_task(self, document_id: str) -> dict:
                         logger.warning(f"PDF extraction failed: {pdf_err}")
                         text_content = f"[Binary document content - {len(file_content)} bytes]"
 
-        doc_type, classification_confidence = ai_service.classify_document(
-            text_content, image_bytes, image_mime_type
-        )
+        if image_bytes:
+            logger.info(f"Processing image document {document_id} via unified single-pass AI analysis")
+            analysis = ai_service.process_document_unified(
+                text=text_content,
+                image_bytes=image_bytes,
+                image_mime_type=image_mime_type
+            )
+            doc_type = analysis.get("tipo", "Factura de Proveedor")
+            classification_confidence = str(analysis.get("confianza", 0.75))
+            extracted_fields = analysis.get("campos", [])
+            executive_summary = analysis.get("resumen", "")
+        else:
+            doc_type, classification_confidence = ai_service.classify_document(
+                text_content, image_bytes, image_mime_type
+            )
+            extracted_fields = ai_service.extract_entities(
+                text_content, doc_type, image_bytes, image_mime_type
+            )
+            executive_summary = ai_service.summarize_document(
+                text_content, image_bytes, image_mime_type
+            )
 
         doc_type_record = db.query(DocumentType).filter(
             DocumentType.name == doc_type
@@ -81,10 +100,6 @@ def process_document_task(self, document_id: str) -> dict:
 
         document.document_type_id = doc_type_record.id if doc_type_record else None
         document.classification_confidence = classification_confidence
-
-        extracted_fields = ai_service.extract_entities(
-            text_content, doc_type, image_bytes, image_mime_type
-        )
 
         for field_data in extracted_fields:
             existing_field = db.query(ExtractedData).filter(
@@ -108,9 +123,6 @@ def process_document_task(self, document_id: str) -> dict:
                 )
                 db.add(new_field)
         
-        executive_summary = ai_service.summarize_document(
-            text_content, image_bytes, image_mime_type
-        )
         document.executive_summary = executive_summary
         
         try:
@@ -143,6 +155,20 @@ def process_document_task(self, document_id: str) -> dict:
             "confidence": classification_confidence
         }
         
+    except SoftTimeLimitExceeded:
+        logger.error(f"Soft time limit exceeded while processing document {document_id}")
+        try:
+            db.rollback()
+            document = db.query(Document).filter(Document.id == UUID(document_id)).first()
+            if document:
+                document.status = "ERROR"
+                document.processing_error = "Tiempo límite de procesamiento excedido. El servicio de IA tardó demasiado en responder."
+                document.processing_completed_at = datetime.utcnow()
+                db.commit()
+        except Exception as rollback_err:
+            logger.error(f"Error persisting document error state: {rollback_err}")
+        return {"status": "error", "message": "Time limit exceeded"}
+
     except Exception as exc:
         logger.error(f"Error processing document {document_id}: {exc}")
         
